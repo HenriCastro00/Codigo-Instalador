@@ -1,0 +1,196 @@
+import os
+import shutil
+import sys
+import threading
+import tkinter as tk
+from tkinter import messagebox, ttk
+from PIL import Image, ImageTk
+import time
+
+# ===================== SPLASH SCREEN (com barra e fade) =====================
+def splash_screen(root_main):
+    splash = tk.Toplevel()
+    splash.overrideredirect(True)
+    splash.configure(bg="black")
+
+    largura_tela = splash.winfo_screenwidth()
+    altura_tela = splash.winfo_screenheight()
+    largura = 600
+    altura = 350
+    x = (largura_tela // 2) - (largura // 2)
+    y = (altura_tela // 2) - (altura // 2)
+    splash.geometry(f"{largura}x{altura}+{x}+{y}")
+
+    splash_img_path = os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), "splash.jpg")
+    if os.path.exists(splash_img_path):
+        from PIL import Image, ImageTk
+        img = Image.open(splash_img_path)
+        img = img.resize((600, 350), Image.Resampling.LANCZOS)
+        splash_img = ImageTk.PhotoImage(img)
+        lbl_img = tk.Label(splash, image=splash_img, bg="black")
+        lbl_img.image = splash_img
+        lbl_img.pack()
+    else:
+        lbl_txt = tk.Label(splash, text="Carregando instalador...", bg="black", fg="white", font=("Segoe UI", 14))
+        lbl_txt.pack(expand=True)
+
+    # Barra de progresso (animada)
+    progress = ttk.Progressbar(splash, orient="horizontal", length=400, mode="determinate")
+    progress.pack(pady=10)
+    estilo = ttk.Style()
+    estilo.theme_use('clam')
+    estilo.configure("TProgressbar", troughcolor="#1e1e1e", background="#b71c1c", bordercolor="#1e1e1e", thickness=16)
+
+    # Fade-in
+    for i in range(0, 11):
+        splash.attributes("-alpha", i / 10)
+        splash.update()
+        time.sleep(0.05)
+
+    # Animação da barra (carregando)
+    for i in range(101):
+        progress["value"] = i
+        splash.update()
+        time.sleep(0.02)
+
+    # Fade-out
+    for i in range(10, -1, -1):
+        splash.attributes("-alpha", i / 10)
+        splash.update()
+        time.sleep(0.05)
+
+    splash.destroy()
+
+# ===================== INSTALAÇÃO =====================
+def executar_instalacao(progress, botao):
+    try:
+        progress["value"] = 10
+        botao.config(state="disabled")
+
+        # 🔍 Localiza a pasta do jogo automaticamente
+        appdata_roaming = os.getenv('APPDATA')
+        jogo_path = None
+
+        for root_dir, dirs, files in os.walk(appdata_roaming):
+            if 'config.otml' in files and 'minimap.otmm' in files:
+                jogo_path = root_dir
+                break
+
+        if not jogo_path:
+            messagebox.showerror("Erro", "❌ Pasta do jogo não encontrada.\n\nO instalador não conseguiu localizar os arquivos 'config.otml' e 'minimap.otmm' no seu AppData.")
+            botao.config(state="normal")
+            return
+        else:
+            messagebox.showinfo("Caminho encontrado", f"O instalador localizou a pasta do jogo:\n\n{jogo_path}")
+
+        config_path = os.path.join(jogo_path, 'config.otml')
+        minimap_path = os.path.join(jogo_path, 'minimap.otmm')
+
+        # 🗂️ Define a pasta de backup como "Downloads"
+        downloads = os.path.join(os.path.expanduser('~'), 'Downloads')
+        if not os.path.exists(downloads):
+            os.makedirs(downloads)
+
+        # Caminho dos arquivos novos
+        local_folder = os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__)
+        novo_config = os.path.join(local_folder, 'config.otml')
+        novo_minimap = os.path.join(local_folder, 'minimap.otmm')
+
+        # Verifica se os novos arquivos estão junto com o instalador
+        if not os.path.exists(novo_config) or not os.path.exists(novo_minimap):
+            messagebox.showerror("Erro", "❌ Os novos arquivos (config.otml / minimap.otmm) não estão na mesma pasta do instalador.")
+            botao.config(state="normal")
+            return
+
+        progress["value"] = 40
+
+        # Verifica se os arquivos antigos existem
+        if not os.path.exists(config_path) or not os.path.exists(minimap_path):
+            messagebox.showerror("Erro", "❌ Arquivos originais não encontrados dentro da pasta do jogo.")
+            botao.config(state="normal")
+            return
+
+        # Backup dos arquivos originais
+        shutil.copy2(config_path, os.path.join(downloads, 'config_backup.otml'))
+        shutil.copy2(minimap_path, os.path.join(downloads, 'minimap_backup.otmm'))
+
+        progress["value"] = 70
+
+        # Substitui pelos novos arquivos
+        shutil.copy2(novo_config, config_path)
+        shutil.copy2(novo_minimap, minimap_path)
+
+        progress["value"] = 100
+        messagebox.showinfo("Sucesso", "✅ Atualização concluída!\n\nBackups criados na sua pasta Downloads.")
+    except Exception as e:
+        messagebox.showerror("Erro", f"Ocorreu um erro durante a instalação:\n\n{e}")
+    finally:
+        botao.config(state="normal")
+        progress["value"] = 0
+
+# ===================== INTERFACE PRINCIPAL =====================
+def iniciar_instalacao(progress, botao):
+    threading.Thread(target=executar_instalacao, args=(progress, botao)).start()
+
+def main():
+    root = tk.Tk()
+    root.withdraw()
+    splash_screen(root)
+    root.deiconify()
+
+    root.title("Instalador NTO Ultimate")
+    root.geometry("460x420")
+    root.resizable(False, False)
+    root.configure(bg="#0a0f24")
+
+    # Logo Sharingan
+    logo_path = os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), "sharingan.png")
+    if os.path.exists(logo_path):
+        logo_img = Image.open(logo_path)
+        logo_img = logo_img.resize((120, 120), Image.Resampling.LANCZOS)
+        logo_photo = ImageTk.PhotoImage(logo_img)
+        logo_label = tk.Label(root, image=logo_photo, bg="#0a0f24")
+        logo_label.image = logo_photo
+        logo_label.pack(pady=(25, 10))
+
+    titulo = tk.Label(root, text="Atualizador NTO Ultimate", font=("Segoe UI", 13, "bold"), bg="#0a0f24", fg="#ffffff")
+    titulo.pack()
+
+    descricao = tk.Label(
+        root,
+        text="Este instalador substituirá os arquivos de configuração\ne criará backups na sua pasta Downloads.",
+        bg="#0a0f24",
+        fg="#cccccc",
+        justify="center",
+        font=("Segoe UI", 10)
+    )
+    descricao.pack(pady=(8, 15))
+
+    estilo = ttk.Style()
+    estilo.theme_use('clam')
+    estilo.configure("TProgressbar", troughcolor="#1e1e1e", background="#b71c1c", bordercolor="#1e1e1e", thickness=20)
+
+    progress = ttk.Progressbar(root, orient="horizontal", length=300, mode="determinate", style="TProgressbar")
+    progress.pack(pady=20)
+
+    botao = tk.Button(
+        root,
+        text="Atualizar agora",
+        command=lambda: iniciar_instalacao(progress, botao),
+        bg="#b71c1c",
+        fg="white",
+        font=("Segoe UI", 11, "bold"),
+        width=18,
+        height=2,
+        relief="flat",
+        activebackground="#d32f2f"
+    )
+    botao.pack(pady=10)
+
+    rodape = tk.Label(root, text="by GM Jamaica", bg="#0a0f24", fg="#888888", font=("Segoe UI", 8))
+    rodape.pack(side="bottom", pady=10)
+
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()
